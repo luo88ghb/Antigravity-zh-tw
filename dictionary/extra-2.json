@@ -1,0 +1,22 @@
+{
+  "_說明": "由「補翻 missing」流程補入：瀏覽器工具列、步驟進度、額度提示、工具活動摘要。",
+  "exact": {
+    "Add screenshot to conversation": "新增螢幕截圖到對話", "App": "應用程式", "Back": "返回", "Forward": "前進", "Reload": "重新載入", "Loading...": "載入中…",
+    "Maximize Pane": "最大化窗格", "Open in external browser": "在外部瀏覽器開啟", "Inspect element to comment": "檢查元素以留言",
+    "Connection is secure. View site information": "連線安全。檢視網站資訊", "View site information": "檢視網站資訊", "Custom View": "自訂檢視",
+    "Downloads": "下載", "Runs": "執行紀錄", "Secret": "密鑰", "TIP": "提示", "Quoting": "引用中", "Loading older messages…": "正在載入較舊的訊息…",
+    "Explored file, edited files": "已探索檔案並編輯檔案", "Explored files, ran commands, edited files": "已探索檔案、執行指令並編輯檔案",
+    "Ran command, edited file": "已執行指令並編輯檔案", "Ran commands": "已執行多個指令", "Ran command": "已執行指令",
+    "Your current version of Antigravity is out of date. Please visit https://antigravity.google/download to download and install the latest version.": "你目前的 Antigravity 版本已過期。請前往 https://antigravity.google/download 下載並安裝最新版本。"
+  },
+  "patterns": [
+    ["^(\\d+)/(\\d+) steps$", "$1/$2 步驟"],
+    ["^(\\d+)/(\\d+) steps\\. Show plan$", "$1/$2 步驟。顯示計畫"],
+    ["^Loading older messages…, showing (\\d+) of (\\d+)$", "正在載入較舊的訊息…，已顯示 $1／$2"],
+    ["^Individual quota reached\\. Please upgrade your subscription to increase your limits\\. Resets in (.*)\\.$", "已達個人配額。請升級訂閱以提高上限。$1 後重置。"],
+    ["^Open (\\S+\\.\\w+)$", "開啟 $1"],
+    ["^Remove (\\S+\\.\\w+)$", "移除 $1"],
+    ["^Reading (.+)$", "讀取 $1"],
+    ["^Editing (.+)$", "編輯 $1"]
+  ]
+}
