@@ -59,11 +59,11 @@ Antigravity-zh-tw/
 ## 在新電腦部署步驟
 
 ### 環境需求
-- Windows 10 / 11
-- 已安裝官方 **Antigravity Desktop**（預設路徑 `%LOCALAPPDATA%\Programs\Antigravity\Antigravity.exe`）
+- **Windows 10 / 11** 或 **Linux (Ubuntu .deb)**
+- 已安裝官方 **Antigravity Desktop**
 - **Node.js**（建議 v18 以上，專案零外部 npm 依賴，純使用內建模組）
 
-### 一鍵安裝
+### Windows 一鍵安裝
 1. 從 GitHub `git clone` 或從 Google Drive 下載並解壓縮 `Antigravity-zh-tw` 資料夾至固定位置（例如 `D:\Tools\Antigravity-zh-tw`）。
 2. 在該資料夾對 `install.ps1` 按右鍵選擇「**使用 PowerShell 執行**」，或於 PowerShell 執行：
    ```powershell
@@ -75,6 +75,22 @@ Antigravity-zh-tw/
    - 在**桌面**與**專案目錄**建立 `Antigravity-中文版.lnk`
    - 安裝全域技能至 `%USERPROFILE%\.agents\skills\antigravity-zh-tw\SKILL.md`
 4. 若 Antigravity 目前正在執行，請**先完全關閉（含右下角系統匣）**，再雙擊桌面上的 **`Antigravity-中文版.lnk`** 開啟即可。
+
+### Linux (Ubuntu .deb) 一鍵安裝
+1. 下載專案：
+   ```bash
+   git clone https://github.com/luo88ghb/Antigravity-zh-tw.git
+   cd Antigravity-zh-tw
+   ```
+2. 賦予執行權限並執行安裝腳本：
+   ```bash
+   chmod +x install.sh uninstall.sh
+   ./install.sh
+   ```
+   （若你的 Antigravity 安裝在自訂路徑，可改執行 `ANTIGRAVITY_BIN=/自訂路徑/antigravity ./install.sh`）
+3. 腳本會自動偵測官方 `.deb` 安裝位置與圖示，生成 `start-antigravity-zh.sh`，並在**應用程式選單**與**桌面**建立 **`Antigravity 中文版`**（`.desktop` 捷徑），同時安裝全域技能至 `~/.agents/skills/antigravity-zh-tw/SKILL.md`。
+4. 完全關閉原本的 Antigravity 後，從應用程式選單或桌面點選「**Antigravity 中文版**」開啟即可。
+5. 若需停止並移除（不動官方檔案），執行 `./uninstall.sh`。
 
 ---
 
