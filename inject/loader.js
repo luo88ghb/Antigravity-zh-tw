@@ -8,7 +8,7 @@ const APP = (() => {
   if (process.env.ANTIGRAVITY_HOME) return process.env.ANTIGRAVITY_HOME;
   if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Antigravity');
   if (process.platform === 'linux') {
-    for (const d of ['/opt/Antigravity', '/usr/lib/antigravity', '/usr/share/antigravity']) {
+    for (const d of ['/opt/antigravity', '/opt/Antigravity', '/usr/lib/antigravity', '/usr/share/antigravity']) {
       if (fs.existsSync(d)) return d;
     }
   }
@@ -33,10 +33,10 @@ process.on('exit', cleanPid); process.on('SIGINT', () => process.exit(0)); proce
 const getJson = p => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: PORT, path: p }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on('error', rej));
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
-// 合併 dictionary 資料夾內所有 json（desktop.json、extra-long.json、自行新增的檔案）
+// 合併 dictionary 資料夾內所有 json（custom.json 最後載入，可覆蓋預設翻譯）
 function loadDict() {
   const dir = path.join(ROOT, 'dictionary'), out = { keep: [], commands: {}, exact: {}, patterns: [] };
-  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json')).sort()) {
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json')).sort((a, b) => (a === 'custom.json') - (b === 'custom.json') || a.localeCompare(b))) {
     const d = readJson(path.join(dir, f), {});
     out.keep.push(...(d.keep || [])); Object.assign(out.commands, d.commands); Object.assign(out.exact, d.exact); out.patterns.push(...(d.patterns || []));
   }
@@ -75,7 +75,7 @@ function attach(t) {
     } catch (e) { log('注入失敗', e.message); }
   };
 }
-const isUi = t => t.type === 'page' && /^https:\/\/127\.0\.0\.1:\d+\/(?:$|c\/|#t=|\?)/.test(t.url);
+const isUi = t => t.type === 'page' && /^https?:\/\/127\.0\.0\.1:\d+\/(?:$|c\/|#t=|\?)/.test(t.url);
 
 async function evalIn(s, expression) { const r = await s.call('Runtime.evaluate', { expression, returnByValue: true }); return r.result && r.result.value; }
 
