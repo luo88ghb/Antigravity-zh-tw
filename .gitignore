@@ -1,0 +1,10 @@
+# 執行期狀態與日誌
+loader.pid
+loader.log
+state.json
+missing.json
+
+# 本機建置產物（執行 install.ps1 時自動從本機官方程式生成）
+antigravity.ico
+Antigravity-中文版.exe
+*.lnk
