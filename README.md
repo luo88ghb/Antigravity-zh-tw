@@ -100,8 +100,8 @@ Antigravity-zh-tw/
 - **移動按鈕**：左鍵按住按鈕列拖曳至任何位置；在按鈕列上按右鍵可重設回預設位置。
 - **補翻新版或新 Skill 字串**：
   1. 點擊 `補翻 missing (N)` 按鈕（會將未翻譯字串寫入 `missing.json` 並於輸入框自動填入「`補翻 missing`」）。
-  2. 送出給 AI Agent（或直接呼叫 `@antigravity-zh-tw`），Agent 會自動翻譯並寫入 `dictionary/`，`loader.js` 將在數秒內自動套用。
-- **自行編輯字典**：直接修改 `dictionary/*.json` 或於 `dictionary/` 內新增 `.json` 檔即可即時生效。
+  2. 送出給 AI Agent（或直接呼叫 `@antigravity-zh-tw`），Agent 會自動翻譯並寫入獨立的 `dictionary/custom.json`（已納入 `.gitignore`，不會與日後 `git pull` 更新衝突），`loader.js` 將在數秒內自動套用。
+- **自行編輯字典**：建議新增或修改 `dictionary/custom.json`（載入器會最後載入它，可覆蓋預設翻譯）。
 - **停止／完整移除**：執行 `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` 即可移除捷徑與技能，官方原版毫髮無傷。
 
 ---
