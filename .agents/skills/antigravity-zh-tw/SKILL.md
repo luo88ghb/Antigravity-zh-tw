@@ -13,12 +13,17 @@ description: Antigravity Desktop 繁體中文化載入器：啟動／恢復中�
    ```powershell
    node "{{PROJECT_ROOT}}\tools\list-targets.js"
    ```
-2. **若連線成功**：代表 Antigravity 已帶除錯埠執行，直接以獨立隱藏背景程序啟動載入器即可（`BypassSandbox: true`，不會因對話伺服器重啟而中斷）：
-   ```powershell
-   Start-Process -WindowStyle Hidden -FilePath "node" -ArgumentList '"{{PROJECT_ROOT}}\inject\loader.js" --port 9333'
-   ```
+2. **若連線成功**：代表 Antigravity 已帶除錯埠執行，直接以獨立隱藏背景程序啟動載入器即可（不會因對話伺服器重啟而中斷）：
+   - Windows（PowerShell，`BypassSandbox: true`）：
+     ```powershell
+     Start-Process -WindowStyle Hidden -FilePath "node" -ArgumentList '"{{PROJECT_ROOT}}\inject\loader.js" --port 9333'
+     ```
+   - Linux（bash，`BypassSandbox: true`）：
+     ```bash
+     nohup node "{{PROJECT_ROOT}}/inject/loader.js" --port 9333 >/dev/null 2>&1 &
+     ```
    （`loader.js` 內建單一實例 PID 鎖與版本檢查，更新後會自動記錄新版本並套用字典。）
-3. **若無法連線**：代表本次是從未帶除錯埠的原始捷徑開啟，請提醒使用者完全關閉 Antigravity（含系統匣）後，雙擊 **`Antigravity-中文版.lnk`** 重新啟動（該捷徑啟動的就是官方正版 `Antigravity.exe`，並同時無黑窗啟動背景載入器）。
+3. **若無法連線**：代表本次是從未帶除錯埠的原始捷徑開啟，請提醒使用者完全關閉 Antigravity（含系統匣）後，重新點擊 **`Antigravity-中文版`**（Windows 為 `.lnk`，Linux 為應用程式選單／桌面捷徑）啟動。
 
 ## 2. 補翻未翻譯字串（missing.json）
 當使用者要求「補翻 missing」：
