@@ -20,7 +20,7 @@ fi
 # 2. 自動偵測官方 Antigravity (.deb) 執行檔與圖示
 AGY_BIN="${1:-${ANTIGRAVITY_BIN:-}}"
 if [ -z "$AGY_BIN" ]; then
-  for cand in "$(command -v antigravity 2>/dev/null || true)" /opt/Antigravity/antigravity /usr/share/antigravity/antigravity /usr/lib/antigravity/antigravity; do
+  for cand in "$(command -v antigravity 2>/dev/null || true)" /opt/antigravity/antigravity /opt/Antigravity/antigravity /usr/share/antigravity/antigravity /usr/lib/antigravity/antigravity; do
     if [ -n "$cand" ] && [ -x "$cand" ]; then
       AGY_BIN="$cand"
       break
