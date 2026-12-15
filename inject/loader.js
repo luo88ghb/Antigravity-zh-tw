@@ -1,0 +1,109 @@
+// Antigravity Desktop 繁中載入器（常駐）：連到本機除錯埠，對每個頁面注入翻譯腳本
+// 用法：node loader.js [--port 9333]   ；Antigravity 結束後自動退出
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const arg = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : undefined; };
+const PORT = +(arg('port') || 9333);
+const APP = path.join(process.env.LOCALAPPDATA, 'Programs', 'Antigravity');
+const F = { dict: path.join(ROOT, 'dictionary', 'desktop.json'), tr: path.join(ROOT, 'inject', 'translator.js'), state: path.join(ROOT, 'state.json'), missing: path.join(ROOT, 'missing.json'), pid: path.join(ROOT, 'loader.pid'), log: path.join(ROOT, 'loader.log') };
+const log = (...a) => {
+  const line = new Date().toISOString().slice(11, 19) + ' ' + a.join(' ');
+  console.log(line);
+  try { fs.appendFileSync(F.log, line + '\n'); } catch {}
+};
+
+// 單一實例防呆：已有載入器在執行時直接退出
+try {
+  const oldPid = +fs.readFileSync(F.pid, 'utf8').trim();
+  if (oldPid && oldPid !== process.pid) { process.kill(oldPid, 0); process.exit(0); }
+} catch {}
+fs.writeFileSync(F.pid, String(process.pid));
+const cleanPid = () => { try { if (+fs.readFileSync(F.pid, 'utf8').trim() === process.pid) fs.unlinkSync(F.pid); } catch {} };
+process.on('exit', cleanPid); process.on('SIGINT', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0));
+
+const getJson = p => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: PORT, path: p }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on('error', rej));
+const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+
+// 合併 dictionary 資料夾內所有 json（desktop.json、extra-long.json、自行新增的檔案）
+function loadDict() {
+  const dir = path.join(ROOT, 'dictionary'), out = { keep: [], commands: {}, exact: {}, patterns: [] };
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json')).sort()) {
+    const d = readJson(path.join(dir, f), {});
+    out.keep.push(...(d.keep || [])); Object.assign(out.commands, d.commands); Object.assign(out.exact, d.exact); out.patterns.push(...(d.patterns || []));
+  }
+  return out;
+}
+const dictMtime = () => Math.max(...fs.readdirSync(path.join(ROOT, 'dictionary')).filter(x => x.endsWith('.json')).map(f => fs.statSync(path.join(ROOT, 'dictionary', f)).mtimeMs));
+function buildSource() {
+  return 'window.__AGY_DICT = ' + JSON.stringify(loadDict()) + ';\n' + fs.readFileSync(F.tr, 'utf8');
+}
+function appVersion() { try { return fs.readFileSync(path.join(APP, 'version'), 'utf8').trim(); } catch { return 'unknown'; } }
+
+const sessions = new Map(); // targetId -> {ws, call}
+function attach(t) {
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  let id = 0; const waits = new Map();
+  const call = (method, params = {}) => new Promise((res, rej) => { const i = ++id; waits.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
+  const s = { ws, call };
+  sessions.set(t.id, s);
+  ws.onmessage = m => { const d = JSON.parse(m.data); const w = waits.get(d.id); if (w) { waits.delete(d.id); d.error ? w.rej(new Error(d.error.message)) : w.res(d.result); } };
+  ws.onclose = () => sessions.delete(t.id);
+  ws.onerror = () => sessions.delete(t.id);
+  ws.onopen = async () => {
+    try {
+      const src = buildSource();
+      await call('Page.enable');
+      await call('Page.addScriptToEvaluateOnNewDocument', { source: src });
+      const r = await call('Runtime.evaluate', { expression: 'window.__AGY_ZH ? window.__AGY_ZH.version : 0', returnByValue: true });
+      if (r.result.value && r.result.value < 5) { log('舊版翻譯器，重新載入頁面'); await call('Page.reload'); return; }
+      await call('Runtime.evaluate', { expression: src });
+      log('已注入', t.url.slice(0, 60));
+    } catch (e) { log('注入失敗', e.message); }
+  };
+}
+const isUi = t => t.type === 'page' && /^https:\/\/127\.0\.0\.1:\d+\/(?:$|c\/|#t=|\?)/.test(t.url);
+
+async function evalIn(s, expression) { const r = await s.call('Runtime.evaluate', { expression, returnByValue: true }); return r.result && r.result.value; }
+
+async function collectMissing() {
+  const dict = loadDict();
+  const known = new Set([...Object.keys(dict.exact || {}), ...Object.keys(dict.commands || {})]);
+  const all = new Set(readJson(F.missing, []));
+  for (const s of sessions.values()) {
+    try { const a = await evalIn(s, 'window.__AGY_ZH ? window.__AGY_ZH.missing() : []'); (a || []).forEach(x => !known.has(x) && all.add(x)); } catch {}
+  }
+  fs.writeFileSync(F.missing, JSON.stringify([...all].sort(), null, 2));
+}
+
+let lastDictMtime = 0, lastTrMtime = 0, fails = 0, connectedOnce = false;
+async function tick() {
+  let list;
+  try { list = await getJson('/json/list'); fails = 0; connectedOnce = true; } catch {
+    const limit = connectedOnce ? 15 : 30;
+    if (++fails > limit) { log('除錯埠已關閉或無法連線，載入器結束'); process.exit(0); }
+    return;
+  }
+  for (const t of list.filter(isUi)) if (!sessions.has(t.id)) attach(t);
+  // 頁面按下「補翻 missing」：立即寫入 missing.json 並通知頁面
+  for (const s of sessions.values()) {
+    try {
+      if (await evalIn(s, 'window.__AGY_ZH && window.__AGY_ZH.flushRequested')) {
+        await collectMissing();
+        await evalIn(s, 'window.__AGY_ZH.flushRequested=false;window.__AGY_ZH.flushed=Date.now();1');
+        log('已依要求寫入 missing.json');
+      }
+    } catch {}
+  }
+  const m = dictMtime(), tm = fs.statSync(F.tr).mtimeMs;
+  if (lastTrMtime && tm !== lastTrMtime) {
+    log('翻譯器已更新，重新載入頁面');
+    for (const s of sessions.values()) { try { await s.call('Page.reload', { ignoreCache: false }); } catch {} }
+  } else if (lastDictMtime && m !== lastDictMtime) { log('字典已更新，重新套用'); for (const s of sessions.values()) { try { await s.call('Runtime.evaluate', { expression: buildSource() }); } catch {} } }
+  lastDictMtime = m; lastTrMtime = tm;
+}
+
+const v = appVersion(), st = readJson(F.state, {});
+if (st.appVersion && st.appVersion !== v) log(`偵測到 Antigravity 版本變更 ${st.appVersion} → ${v}，字典為字串比對，將自動套用；未命中字串記錄於 missing.json`);
+fs.writeFileSync(F.state, JSON.stringify({ ...st, appVersion: v, lastRun: new Date().toISOString() }, null, 2));
+log('載入器啟動，埠', PORT, '版本', v);
+tick(); setInterval(tick, 2000); setInterval(collectMissing, 10000);
