@@ -10,3 +10,6 @@ Antigravity-中文版.exe
 start-antigravity-zh.sh
 *.lnk
 *.desktop
+
+# 個人補翻字典（避免日後 git pull 與官方字典衝突）
+dictionary/custom.json
