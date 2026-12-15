@@ -4,7 +4,16 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const arg = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : undefined; };
 const PORT = +(arg('port') || 9333);
-const APP = path.join(process.env.LOCALAPPDATA, 'Programs', 'Antigravity');
+const APP = (() => {
+  if (process.env.ANTIGRAVITY_HOME) return process.env.ANTIGRAVITY_HOME;
+  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Antigravity');
+  if (process.platform === 'linux') {
+    for (const d of ['/opt/Antigravity', '/usr/lib/antigravity', '/usr/share/antigravity']) {
+      if (fs.existsSync(d)) return d;
+    }
+  }
+  return '';
+})();
 const F = { dict: path.join(ROOT, 'dictionary', 'desktop.json'), tr: path.join(ROOT, 'inject', 'translator.js'), state: path.join(ROOT, 'state.json'), missing: path.join(ROOT, 'missing.json'), pid: path.join(ROOT, 'loader.pid'), log: path.join(ROOT, 'loader.log') };
 const log = (...a) => {
   const line = new Date().toISOString().slice(11, 19) + ' ' + a.join(' ');
@@ -37,7 +46,12 @@ const dictMtime = () => Math.max(...fs.readdirSync(path.join(ROOT, 'dictionary')
 function buildSource() {
   return 'window.__AGY_DICT = ' + JSON.stringify(loadDict()) + ';\n' + fs.readFileSync(F.tr, 'utf8');
 }
-function appVersion() { try { return fs.readFileSync(path.join(APP, 'version'), 'utf8').trim(); } catch { return 'unknown'; } }
+function appVersion() {
+  if (!APP) return 'unknown';
+  try { return fs.readFileSync(path.join(APP, 'version'), 'utf8').trim(); } catch {}
+  try { return JSON.parse(fs.readFileSync(path.join(APP, 'resources', 'app', 'package.json'), 'utf8')).version || 'unknown'; } catch {}
+  return 'unknown';
+}
 
 const sessions = new Map(); // targetId -> {ws, call}
 function attach(t) {
