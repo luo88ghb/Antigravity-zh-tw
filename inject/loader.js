@@ -35,10 +35,10 @@ const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'))
 
 // 合併 dictionary 資料夾內所有 json（custom.json 最後載入，可覆蓋預設翻譯）
 function loadDict() {
-  const dir = path.join(ROOT, 'dictionary'), out = { keep: [], commands: {}, exact: {}, patterns: [] };
+  const dir = path.join(ROOT, 'dictionary'), out = { keep: [], ignore: [], commands: {}, exact: {}, patterns: [] };
   for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json')).sort((a, b) => (a === 'custom.json') - (b === 'custom.json') || a.localeCompare(b))) {
     const d = readJson(path.join(dir, f), {});
-    out.keep.push(...(d.keep || [])); Object.assign(out.commands, d.commands); Object.assign(out.exact, d.exact); out.patterns.push(...(d.patterns || []));
+    out.keep.push(...(d.keep || [])); out.ignore.push(...(d.ignore || [])); Object.assign(out.commands, d.commands); Object.assign(out.exact, d.exact); out.patterns.push(...(d.patterns || []));
   }
   return out;
 }
@@ -69,7 +69,7 @@ function attach(t) {
       await call('Page.enable');
       await call('Page.addScriptToEvaluateOnNewDocument', { source: src });
       const r = await call('Runtime.evaluate', { expression: 'window.__AGY_ZH ? window.__AGY_ZH.version : 0', returnByValue: true });
-      if (r.result.value && r.result.value < 5) { log('舊版翻譯器，重新載入頁面'); await call('Page.reload'); return; }
+      if (r.result.value && r.result.value < 6) { log('舊版翻譯器，重新載入頁面'); await call('Page.reload'); return; }
       await call('Runtime.evaluate', { expression: src });
       log('已注入', t.url.slice(0, 60));
     } catch (e) { log('注入失敗', e.message); }
@@ -81,7 +81,7 @@ async function evalIn(s, expression) { const r = await s.call('Runtime.evaluate'
 
 async function collectMissing() {
   const dict = loadDict();
-  const known = new Set([...Object.keys(dict.exact || {}), ...Object.keys(dict.commands || {})]);
+  const known = new Set([...(dict.keep || []), ...(dict.ignore || []), ...Object.keys(dict.exact || {}), ...Object.keys(dict.commands || {})]);
   const all = new Set(readJson(F.missing, []));
   for (const s of sessions.values()) {
     try { const a = await evalIn(s, 'window.__AGY_ZH ? window.__AGY_ZH.missing() : []'); (a || []).forEach(x => !known.has(x) && all.add(x)); } catch {}
