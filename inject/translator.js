@@ -6,15 +6,21 @@
   const ATTRS = ['placeholder', 'title', 'aria-label'];
   const origText = new WeakMap(), origAttr = new WeakMap();
   const missing = new Set();
-  let dict = { exact: {}, patterns: [] }, pats = [], on = localStorage.getItem(KEY) !== '0';
+  let dict = { keep: [], ignore: [], commands: {}, exact: {}, patterns: [] }, pats = [], ignoreSet = new Set(), keepSet = new Set(), on = localStorage.getItem(KEY) !== '0';
 
-  const load = d => { dict = d || dict; pats = (dict.patterns || []).map(([p, r, o]) => [new RegExp(p), r, o && +o.split(':')[1]]); };
+  const load = d => {
+    dict = d || dict;
+    pats = (dict.patterns || []).map(([p, r, o]) => [new RegExp(p), r, o && +o.split(':')[1]]);
+    ignoreSet = new Set(dict.ignore || []);
+    keepSet = new Set(dict.keep || []);
+  };
   // 指令/功能名稱：保留英文，後面加中文註解
   const cmdForm = c => { const zh = (dict.commands || {})[c]; return zh ? c + '（' + zh + '）' : c; };
-  const tr = s => {
+  const PROSE = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th,.prose,[data-message-author-role]';
+  const tr = (s, el) => {
     const t = s.trim();
     if (!t) return null;
-    if ((dict.keep || []).includes(t)) return null;
+    if (keepSet.has(t)) return null;
     let z = dict.exact[t];
     if (z === undefined && dict.commands && dict.commands[t]) z = cmdForm(t);
     if (z === undefined) for (const [re, r, cg] of pats) {
@@ -23,7 +29,10 @@
       z = z.replace(/(\d+) days?/g, '$1 天').replace(/(\d+) hours?/g, '$1 小時').replace(/(\d+) minutes?/g, '$1 分鐘').replace(/(\d+) seconds?/g, '$1 秒');
       break;
     }
-    if (z === undefined) { if (t.length < 400 && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t)) missing.add(t); return null; }
+    if (z === undefined) {
+      if (!ignoreSet.has(t) && t.length < 160 && !t.includes('\n') && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !(el && el.closest && el.closest(PROSE))) missing.add(t);
+      return null;
+    }
     return s.replace(t, z);
   };
   const skip = el => el && el.closest && el.closest(SKIP);
@@ -32,14 +41,14 @@
     if (n.nodeType === 3) {
       if (skip(n.parentElement)) return;
       const cur = n.nodeValue;
-      if (on) { const src = origText.has(n) && cur === origText.get(n).zh ? origText.get(n).en : cur; const z = tr(src); if (z !== null) { origText.set(n, { en: src, zh: z }); if (cur !== z) n.nodeValue = z; } }
+      if (on) { const src = origText.has(n) && cur === origText.get(n).zh ? origText.get(n).en : cur; const z = tr(src, n.parentElement); if (z !== null) { origText.set(n, { en: src, zh: z }); if (cur !== z) n.nodeValue = z; } }
       else if (origText.has(n)) { const o = origText.get(n); if (cur === o.zh) n.nodeValue = o.en; origText.delete(n); }
     } else if (n.nodeType === 1) {
       if (skip(n)) return;
       for (const a of ATTRS) {
         const cur = n.getAttribute(a); if (cur === null) continue;
         let m = origAttr.get(n); if (!m) origAttr.set(n, m = {});
-        if (on) { const src = m[a] && cur === m[a].zh ? m[a].en : cur; const z = tr(src); if (z !== null) { m[a] = { en: src, zh: z }; if (cur !== z) n.setAttribute(a, z); } }
+        if (on) { const src = m[a] && cur === m[a].zh ? m[a].en : cur; const z = tr(src, n); if (z !== null) { m[a] = { en: src, zh: z }; if (cur !== z) n.setAttribute(a, z); } }
         else if (m[a]) { if (cur === m[a].zh) n.setAttribute(a, m[a].en); delete m[a]; }
       }
     }
@@ -94,11 +103,18 @@
     addEventListener('mousemove', mv); addEventListener('mouseup', up);
   });
   bar.addEventListener('contextmenu', e => { e.preventDefault(); localStorage.removeItem(POS_KEY); applyPos(null); });
-  const isKnown = t => (dict.keep || []).includes(t) || dict.exact[t] !== undefined || (dict.commands && dict.commands[t]) || pats.some(([re]) => re.test(t));
-  const noise = t => (!/\s/.test(t) && (/[._:\/\\\-+]/.test(t) || /^[a-z]+$/.test(t))) || /^(Ctrl|Alt|Shift|Enter|Cmd)\b/i.test(t) || /^[A-Za-z]:\\/.test(t) || /[\\\/][\w.\-]+\.\w+$/.test(t) || /^[\d\s\/.,:%-]+$/.test(t) || /^\W/.test(t) || /^[0-9a-f\-]{16,}$/i.test(t);
+  const isKnown = t => keepSet.has(t) || ignoreSet.has(t) || dict.exact[t] !== undefined || (dict.commands && dict.commands[t]) || pats.some(([re]) => re.test(t));
+  const noise = t => (!/\s/.test(t) && (/[._:\/\\\-+]/.test(t) || /^[a-z]+$/.test(t))) || /^(Ctrl|Alt|Shift|Enter|Cmd)\b/i.test(t) || /^[A-Za-z]:\\/.test(t) || /[\\\/][\w.\-]+\.\w+$/.test(t) || /^[\d\s\/.,:%-]+$/.test(t) || /^\W/.test(t) || /^[0-9a-f\-]{16,}$/i.test(t) || /(--\w|https?:\/\/|^\$|^(ssh|git|node|npm|npx|powershell|python|pip|sudo|chmod|curl|tailscale|docker)\s)/i.test(t);
   const pendingList = () => [...missing].filter(t => !isKnown(t) && !noise(t));
   let busy = false;
-  const flabel = () => { if (busy) return; const n = pendingList().length; fbtn.textContent = '補翻 missing (' + n + ')'; fbtn.title = '記錄未翻譯字串到 missing.json，並在輸入框填入「補翻 missing」（可拖曳移動位置，右鍵重設）'; fbtn.style.borderColor = n ? '#4c8bf5' : '#666'; };
+  const flabel = () => {
+    if (busy) return;
+    const n = pendingList().length;
+    fbtn.textContent = n ? '補翻 UI (' + n + ')' : '字典已同步 ✓';
+    fbtn.title = n ? '發現 ' + n + ' 條新介面字串，點擊寫入 missing.json 並填入「補翻 missing」' : '目前畫面無待補翻的介面字串（可拖曳移動，右鍵重設位置）';
+    fbtn.style.borderColor = n ? '#4c8bf5' : '#555';
+    fbtn.style.color = n ? '#fafafa' : '#aaa';
+  };
   setInterval(flabel, 2000);
   function fillInput(text) {
     try { navigator.clipboard && navigator.clipboard.writeText(text); } catch (e) {}
@@ -130,7 +146,7 @@
   }
   window.__AGY_ZH = {
     reload(d) { load(d); sweep(document.body); }, toggle,
-    missing: () => pendingList(), version: 5, flushRequested: false, flushed: 0,
+    missing: () => pendingList(), version: 6, flushRequested: false, flushed: 0,
   };
   if (document.body) start(); else addEventListener('DOMContentLoaded', start);
 })();
