@@ -30,7 +30,8 @@ description: Antigravity Desktop 繁體中文化載入器：啟動／恢復中�
 1. 讀取 `{{PROJECT_ROOT}}\missing.json`。
 2. 過濾掉 `dictionary\` 內已有的 key、路徑/檔名/UUID 等雜訊。
 3. 將剩餘介面字串翻成繁體中文（專有名詞如 Agent、Swarm、MCP、Skills、Rules、IDE 保留英文或加括號註解），新增或合併至 `{{PROJECT_ROOT}}\dictionary\custom.json`（個人補翻獨立檔，避免與日後 `git pull` 更新衝突；`loader.js` 會自動最後載入並覆蓋預設翻譯）。
-4. `loader.js` 會偵測字典變動並自動即時套用，不需重啟。
+4. 將不需要翻譯的品牌名、對話標題或雜訊加入 `custom.json` 的 `"ignore"` 陣列，並將 `{{PROJECT_ROOT}}\missing.json` 清空為 `[]`（按鈕會立刻變為「字典已同步 ✓」）。
+5. `loader.js` 會偵測字典變動並自動即時套用，不需重啟。
 
 ## 3. 停止／移除
 執行以下指令停止載入器（未修改任何官方原檔）：
