@@ -3,6 +3,9 @@
   if (window.__AGY_ZH) { window.__AGY_ZH.reload(window.__AGY_DICT); return; }
   const KEY = 'agy-zh-enabled';
   const SKIP = 'script,style,code,pre,textarea,input,[contenteditable="true"],.monaco-editor,[data-agy-zh-ui]';
+  // 未知詞條只從實際 UI 元件收集；不把對話段落、終端、路徑或草稿列入候選。
+  const UI_CANDIDATE = 'button,label,summary,[role="button"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="tab"],[role="option"],[role="switch"],[role="checkbox"],[role="radio"],[role="listbox"],[role="combobox"]';
+  const isUiCandidate = el => el && el.closest && el.closest(UI_CANDIDATE) && !el.closest('pre,code,textarea,input,[contenteditable="true"],.monaco-editor,.prose,[data-message-author-role],[data-agy-zh-ui]');
   const ATTRS = ['placeholder', 'title', 'aria-label'];
   const origText = new WeakMap(), origAttr = new WeakMap();
   const missing = new Set();
@@ -30,12 +33,12 @@
       break;
     }
     if (z === undefined) {
-      if (!ignoreSet.has(t) && t.length < 160 && !t.includes('\n') && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !(el && el.closest && el.closest(PROSE))) missing.add(t);
+      if (!ignoreSet.has(t) && t.length < 160 && !t.includes('\n') && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !(el && el.closest && el.closest(PROSE)) && isUiCandidate(el)) missing.add(t);
       return null;
     }
     return s.replace(t, z);
   };
-  const skip = el => el && el.closest && el.closest(SKIP);
+  const skip = el => el && el.closest && el.closest(SKIP + ',.prose,[data-message-author-role]');
 
   function applyNode(n) {
     if (n.nodeType === 3) {
@@ -106,33 +109,57 @@
   const isKnown = t => keepSet.has(t) || ignoreSet.has(t) || dict.exact[t] !== undefined || (dict.commands && dict.commands[t]) || pats.some(([re]) => re.test(t));
   const noise = t => (!/\s/.test(t) && (/[._:\/\\\-+]/.test(t) || /^[a-z]+$/.test(t))) || /^(Ctrl|Alt|Shift|Enter|Cmd)\b/i.test(t) || /^[A-Za-z]:\\/.test(t) || /[\\\/][\w.\-]+\.\w+$/.test(t) || /^[\d\s\/.,:%-]+$/.test(t) || /^\W/.test(t) || /^[0-9a-f\-]{16,}$/i.test(t) || /(--\w|https?:\/\/|^\$|^(ssh|git|node|npm|npx|powershell|python|pip|sudo|chmod|curl|tailscale|docker)\s)/i.test(t);
   const pendingList = () => [...missing].filter(t => !isKnown(t) && !noise(t));
-  let busy = false;
-  const flabel = () => {
-    if (busy) return;
-    const n = pendingList().length;
-    fbtn.textContent = n ? '補翻 UI (' + n + ')' : '字典已同步 ✓';
-    fbtn.title = n ? '發現 ' + n + ' 條新介面字串，點擊寫入 missing.json 並填入「補翻 missing」' : '目前畫面無待補翻的介面字串（可拖曳移動，右鍵重設位置）';
-    fbtn.style.borderColor = n ? '#4c8bf5' : '#555';
-    fbtn.style.color = n ? '#fafafa' : '#aaa';
-  };
-  setInterval(flabel, 2000);
-  function fillInput(text) {
-    try { navigator.clipboard && navigator.clipboard.writeText(text); } catch (e) {}
-    const el = [...document.querySelectorAll('[contenteditable="true"],textarea')].filter(e => !e.closest('[data-agy-zh-ui]') && e.offsetParent !== null).pop();
-    if (!el) return false;
-    el.focus();
-    if (el.tagName === 'TEXTAREA') { const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); }
-    else { document.execCommand('selectAll'); document.execCommand('insertText', false, text); }
-    return true;
+  let busy = false, syncStatus = null, lastHeartbeat = 0, flushReply = null;
+  const currentLocale = () => (on ? 'zh-TW' : 'en');
+  function scanMissing() {
+    const id=currentLocale();
+    if(id==='en')return {locale:id,values:[]};
+    missing.clear();
+    if(document.body)sweep(document.body);
+    return {locale:id,values:pendingList()};
   }
-  fbtn.onclick = async () => {
-    if (dragged || busy) return; busy = true;
-    const n = pendingList().length; fbtn.textContent = '記錄中…';
-    const Z = window.__AGY_ZH; Z.flushed = 0; Z.flushRequested = true;
-    for (let i = 0; i < 30 && !Z.flushed; i++) await new Promise(r => setTimeout(r, 200));
-    const ok = fillInput('補翻 missing');
-    fbtn.textContent = Z.flushed ? (ok ? '已填入，請按送出' : '已記錄，已複製指令') : '載入器未回應';
-    setTimeout(() => { busy = false; flabel(); }, 4000);
+  function flabel(){
+    if(busy)return;
+    const id=currentLocale(), cn=id==='zh-CN';
+    if(id==='en'){fbtn.textContent='English UI';fbtn.title='No translation scan in English mode';return;}
+    const n=pendingList().length, active=syncStatus?.ready && Date.now()-lastHeartbeat<7000;
+    const candidate=cn?'待检查':'待檢查', saved=cn?'已保存':'已儲存', offline=cn?'加载器离线':'載入器離線';
+    const result=syncStatus?.results?.[id];
+    if(!active){fbtn.textContent=offline+' · '+candidate+' '+n;fbtn.title=cn?'当前候选未确认写入；请重新启动加载器。':'目前的候選未確認寫入；請重新啟動載入器。';fbtn.style.borderColor='#d88932';return;}
+    if(!result?.ok){fbtn.textContent=(cn?'待同步':'待同步')+' · '+candidate+' '+n;fbtn.title=result?.error||(cn?'等待已验证的保存结果':'等待已驗證的儲存結果');fbtn.style.borderColor='#d88932';return;}
+    fbtn.textContent=n===0&&result.savedCount===0?(cn?'词典已同步 ✓':'字典已同步 ✓'):candidate+' '+n+' · '+saved+' '+result.savedCount;
+    fbtn.title=(cn?'当前窗口候选／所有在线窗口确认保存数：':'目前視窗候選／所有在線視窗確認儲存數：')+new Date(result.savedAt).toLocaleTimeString()+'；'+(cn?'点击重新扫描并验证写入':'點擊重新掃描並驗證寫入');
+    fbtn.style.borderColor=n||result.savedCount?'#4c8bf5':'#555';fbtn.style.color=n||result.savedCount?'#fafafa':'#aaa';
+  }
+  setInterval(flabel,1000);
+  async function fillInput(text){
+    const el=[...document.querySelectorAll('[contenteditable="true"],textarea')].filter(e=>!e.closest('[data-agy-zh-ui]')&&e.offsetParent!==null).pop();
+    if(!el||(el.value??el.textContent??'').trim()){
+      try{await navigator.clipboard.writeText(text);return 'copied';}catch{return 'kept';}
+    }
+    el.focus();
+    if(el.tagName==='TEXTAREA'){
+      const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;setter.call(el,text);el.dispatchEvent(new Event('input',{bubbles:true}));
+    }else{document.execCommand('insertText',false,text);}
+    return 'filled';
+  }
+  fbtn.onclick=async()=>{
+    if(dragged||busy||currentLocale()==='en')return;
+    const id=currentLocale(),cn=id==='zh-CN',Z=window.__AGY_ZH;
+    if(!syncStatus?.ready||Date.now()-lastHeartbeat>=7000){flabel();return;}
+    busy=true;scanMissing();flushReply=null;
+    const requestId=globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random();
+    Z.pendingFlush={id:requestId,locale:id};fbtn.textContent=cn?'正在验证保存…':'正在驗證儲存…';
+    for(let i=0;i<50&&!flushReply;i++)await new Promise(r=>setTimeout(r,200));
+    const reply=flushReply;Z.pendingFlush=null;
+    if(!reply?.ok){fbtn.textContent=cn?'同步未确认':'同步未確認';}
+    else if(reply.savedCount===0){fbtn.textContent=cn?'没有待补译词条 ✓':'沒有待補翻詞條 ✓';}
+    else if(currentLocale()!==id){fbtn.textContent=cn?'已保存，请选择对应语言':'已儲存，請選擇對應語言';}
+    else{
+      const result=await fillInput('補翻 missing');
+      fbtn.textContent=(cn?'已保存 ':'已儲存 ')+reply.savedCount+' · '+(result==='filled'?(cn?'请发送':'請送出'):result==='copied'?(cn?'已复制指令':'已複製指令'):(cn?'保留草稿':'保留草稿'));
+    }
+    setTimeout(()=>{busy=false;flabel();},2500);
   };
   const label = () => { btn.textContent = on ? '中 → EN' : 'EN → 中'; btn.title = 'Ctrl+Alt+L（可拖曳移動，右鍵重設位置）'; flabel(); };
   function toggle(v) { on = v === undefined ? !on : v; localStorage.setItem(KEY, on ? '1' : '0'); label(); sweep(document.body); }
@@ -146,7 +173,10 @@
   }
   window.__AGY_ZH = {
     reload(d) { load(d); sweep(document.body); }, toggle,
-    missing: () => pendingList(), version: 6, flushRequested: false, flushed: 0,
+    missing: () => pendingList(), version: 8, pendingFlush: null,
+    scanMissing, receiveStatus(data){syncStatus=data;lastHeartbeat=Date.now();flabel();},
+    receiveFlush(data){if(data.id===this.pendingFlush?.id&&data.locale===this.pendingFlush.locale&&data.session===syncStatus?.session)flushReply=data;},
+    get syncStatus(){return syncStatus;},
   };
   if (document.body) start(); else addEventListener('DOMContentLoaded', start);
 })();

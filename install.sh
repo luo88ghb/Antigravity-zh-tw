@@ -5,15 +5,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "=== Antigravity Desktop 繁體中文化部署 (Linux) ==="
 
-# 1. 檢查 Node.js（需 v18 以上以支援內建 WebSocket）
+# 1. 檢查 Node.js（需 v22 以上以支援內建 WebSocket）
 if ! command -v node >/dev/null 2>&1; then
-  echo "錯誤：找不到 Node.js，請先安裝 Node.js (v18 以上) 後再執行。" >&2
+  echo "錯誤：找不到 Node.js，請先安裝 Node.js (v22 以上) 後再執行。" >&2
   exit 1
 fi
 NODE_BIN="$(command -v node)"
 NODE_MAJOR="$("$NODE_BIN" -e "console.log(process.versions.node.split('.')[0])")"
-if [ "$NODE_MAJOR" -lt 18 ]; then
-  echo "錯誤：Node.js 版本過舊（目前 v$NODE_MAJOR），請升級至 v18 以上。" >&2
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "錯誤：Node.js 版本過舊（目前 v$NODE_MAJOR），請升級至 v22 以上。" >&2
   exit 1
 fi
 

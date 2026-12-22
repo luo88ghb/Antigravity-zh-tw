@@ -13,3 +13,11 @@ start-antigravity-zh.sh
 
 # 個人補翻字典（避免日後 git pull 與官方字典衝突）
 dictionary/custom.json
+
+# 新版載入器本機心跳／停止請求與補翻舊檔備份
+loader.status.json
+loader.stop.json
+missing*.legacy-backup.json
+missing*.json.*.tmp
+loader.*.json.*.tmp
+state.json.*.tmp

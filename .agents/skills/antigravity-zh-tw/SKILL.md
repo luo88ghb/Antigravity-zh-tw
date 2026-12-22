@@ -22,15 +22,20 @@ description: Antigravity Desktop 繁體中文化載入器：啟動／恢復中�
      ```bash
      nohup node "{{PROJECT_ROOT}}/inject/loader.js" --port 9333 >/dev/null 2>&1 &
      ```
-   （`loader.js` 內建單一實例 PID 鎖與版本檢查，更新後會自動記錄新版本並套用字典。）
+   （新版使用 OS 級 IPC 鎖；既有舊 PID 不代表在線。更新後若畫面仍為舊版，先保存工作並完整重開，不強制重新整理。）
 3. **若無法連線**：代表本次是從未帶除錯埠的原始捷徑開啟，請提醒使用者完全關閉 Antigravity（含系統匣）後，重新點擊 **`Antigravity-中文版`**（Windows 為 `.lnk`，Linux 為應用程式選單／桌面捷徑）啟動。
+
+## 同步驗證（讀取待補翻資料之前）
+- 核對本機專案位置與 `loader.status.json`，只接受最新 heartbeat（15 秒內）、state=online 且對應 results 語言的 ok=true / savedAt 已確認狀態。缺檔、過期、不同步或掃描失敗，請顯示「載入器離線／未確認」，不要說 0 筆待翻。
+- 如使用者看到待檢查數字與儲存數不一致，先說明前者是目前視窗候選，後者是所有在線視窗驗證寫入的數量。請點補翻重新掃描，待成功才讀取目前對應 missing 檔。
+- 不可依 loader.pid 數字強殺任何程序。停止時使用 `node tools/stop-loader.js` 的本機 session 停止請求；不得讀取或上傳對話內容、整份日誌或私人詞條。
 
 ## 2. 補翻未翻譯字串（missing.json）
 當使用者要求「補翻 missing」：
 1. 讀取 `{{PROJECT_ROOT}}\missing.json`。
 2. 過濾掉 `dictionary\` 內已有的 key、路徑/檔名/UUID 等雜訊。
 3. 將剩餘介面字串翻成繁體中文（專有名詞如 Agent、Swarm、MCP、Skills、Rules、IDE 保留英文或加括號註解），新增或合併至 `{{PROJECT_ROOT}}\dictionary\custom.json`（個人補翻獨立檔，避免與日後 `git pull` 更新衝突；`loader.js` 會自動最後載入並覆蓋預設翻譯）。
-4. 將不需要翻譯的品牌名、對話標題或雜訊加入 `custom.json` 的 `"ignore"` 陣列，並將 `{{PROJECT_ROOT}}\missing.json` 清空為 `[]`（按鈕會立刻變為「字典已同步 ✓」）。
+4. 將不需要翻譯的品牌名、對話標題或雜訊加入 `custom.json` 的 `"ignore"` 陣列，不手動清空 missing.json；待下一次載入器重新掃描並驗證存檔，自然更新數字。
 5. `loader.js` 會偵測字典變動並自動即時套用，不需重啟。
 
 ## 3. 停止／移除
