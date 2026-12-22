@@ -63,13 +63,17 @@ with TemporaryDirectory(prefix='agy-smoke-') as tmp:
             custom.write_text(json.dumps({'exact':{'Settings':'自定义设置','Custom unseen setting label':'自定义界面'}}),encoding='utf-8')
             lang('zh-CN','自定义设置')
             page.reload(); lang('zh-CN','自定义设置')
+            page.wait_for_function("window.__AGY_ZH.syncStatus?.results?.['zh-CN']?.ok===true && window.__AGY_ZH.syncStatus.results['zh-CN'].savedCount===0",timeout=20000)
             page.get_by_role('button',name='繁體中文',exact=True).click(); lang('zh-TW','設定')
             page.locator('[data-agy-zh-ui] button').first.click()
-            page.wait_for_function('window.__AGY_ZH.flushed > 0',timeout=15000)
+            page.wait_for_function('window.__AGY_ZH.pendingFlush===null',timeout=15000)
+            page.wait_for_function("window.__AGY_ZH.syncStatus.results['zh-TW'].ok===true",timeout=15000)
             assert page.locator('#draft').input_value()=='Keep this draft'
             tw=json.loads((work/'missing.zh-TW.json').read_text()); cn=json.loads((work/'missing.zh-CN.json').read_text())
             assert 'Custom unseen setting label' in tw and 'Custom unseen setting label' not in cn
             print('PASS: actual CDP loader; EN/TW/CN switching; shadow DOM + title; preserved input/CLI/chat; persistence; hot reload; per-language missing; protected draft')
+    except Exception:
+        print((tmp/'loader.log').read_text(errors='replace')[-6000:]);raise
     finally:
         if loader: loader.terminate(); loader.wait(timeout=10)
         browser_proc.terminate(); browser_proc.wait(timeout=10)

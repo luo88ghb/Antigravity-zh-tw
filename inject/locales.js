@@ -4,7 +4,7 @@ const LOCALES = ['zh-TW', 'zh-CN'];
 const empty = () => ({keep: [], ignore: [], commands: {}, exact: {}, patterns: []});
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
-  catch (err) { if (err.code !== 'ENOENT') console.warn('Dictionary read failed:', file, err.message); return fallback; }
+  catch (err) { if (err.code !== 'ENOENT') throw err; return fallback; }
 }
 function files(root, locale) {
   if (!LOCALES.includes(locale)) throw new Error('Unsupported locale: ' + locale);
