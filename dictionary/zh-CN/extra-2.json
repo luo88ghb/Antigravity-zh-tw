@@ -1,0 +1,63 @@
+{
+  "_說明": "由「补翻 missing」流程补入：浏览器工具列、步骤进度、额度提示、工具活动摘要。",
+  "exact": {
+    "Add screenshot to conversation": "添加屏幕截屏到对话",
+    "App": "应用程序",
+    "Back": "返回",
+    "Forward": "前进",
+    "Reload": "重新加载",
+    "Loading...": "加载中…",
+    "Maximize Pane": "最大化窗格",
+    "Open in external browser": "在外部浏览器打开",
+    "Inspect element to comment": "检查元素以留言",
+    "Connection is secure. View site information": "连接安全。查看网站信息",
+    "View site information": "查看网站信息",
+    "Custom View": "自订查看",
+    "Downloads": "下载",
+    "Runs": "运行纪录",
+    "Secret": "密钥",
+    "TIP": "提示",
+    "Quoting": "引用中",
+    "Loading older messages…": "正在加载较旧的消息…",
+    "Explored file, edited files": "已探索文件并编辑文件",
+    "Explored files, ran commands, edited files": "已探索文件、运行指令并编辑文件",
+    "Ran command, edited file": "已运行指令并编辑文件",
+    "Ran commands": "已运行多个指令",
+    "Ran command": "已运行指令",
+    "Your current version of Antigravity is out of date. Please visit https://antigravity.google/download to download and install the latest version.": "你目前的 Antigravity 版本已过期。请前往 https://antigravity.google/download 下载并安装最新版本。"
+  },
+  "patterns": [
+    [
+      "^(\\d+)/(\\d+) steps$",
+      "$1/$2 步骤"
+    ],
+    [
+      "^(\\d+)/(\\d+) steps\\. Show plan$",
+      "$1/$2 步骤。显示计划"
+    ],
+    [
+      "^Loading older messages…, showing (\\d+) of (\\d+)$",
+      "正在加载较旧的消息…，已显示 $1／$2"
+    ],
+    [
+      "^Individual quota reached\\. Please upgrade your subscription to increase your limits\\. Resets in (.*)\\.$",
+      "已达个人配额。请升级订阅以提高上限。$1 后重置。"
+    ],
+    [
+      "^Open (\\S+\\.\\w+)$",
+      "打开 $1"
+    ],
+    [
+      "^Remove (\\S+\\.\\w+)$",
+      "移除 $1"
+    ],
+    [
+      "^Reading (.+)$",
+      "读取 $1"
+    ],
+    [
+      "^Editing (.+)$",
+      "编辑 $1"
+    ]
+  ]
+}

@@ -1,12 +1,22 @@
-// Antigravity 繁中翻譯器：由 loader 注入，預先定義 window.__AGY_DICT = {exact, patterns}
+// Antigravity 多語 UI：loader 注入 window.__AGY_DICTS，同時提供兩套字典。
 (() => {
-  if (window.__AGY_ZH) { window.__AGY_ZH.reload(window.__AGY_DICT); return; }
-  const KEY = 'agy-zh-enabled';
+  if (window.__AGY_ZH) { window.__AGY_ZH.reload(window.__AGY_DICTS); return; }
+  const KEY = 'agy-ui-locale', LEGACY_KEY = 'agy-zh-enabled';
+  const LOCALES = ['en', 'zh-TW', 'zh-CN'];
+  const storedLocale = localStorage.getItem(KEY);
+  let locale = LOCALES.includes(storedLocale) ? storedLocale : (localStorage.getItem(LEGACY_KEY) === '0' ? 'en' : 'zh-TW');
+  let dictionaries = window.__AGY_DICTS || {};
+  const labels = {
+    en: {synced:'English UI', pending:'Translate UI', help:'Select EN / 繁中 / 简中', recording:'Recording…', done:'Copied', filled:'Ready to send', failed:'Loader unavailable'},
+    'zh-TW': {synced:'字典已同步 ✓', pending:'補翻 UI', help:'選擇 EN／繁中／简中', recording:'記錄中…', done:'已記錄，已複製指令', filled:'已填入，請按送出', failed:'載入器未回應'},
+    'zh-CN': {synced:'词典已同步 ✓', pending:'补译 UI', help:'选择 EN／繁中／简中', recording:'记录中…', done:'已记录，已复制指令', filled:'已填入，请点击发送', failed:'加载器未响应'}
+  };
   const SKIP = 'script,style,code,pre,textarea,input,[contenteditable="true"],.monaco-editor,[data-agy-zh-ui]';
   const ATTRS = ['placeholder', 'title', 'aria-label'];
   const origText = new WeakMap(), origAttr = new WeakMap();
-  const missing = new Set();
-  let dict = { keep: [], ignore: [], commands: {}, exact: {}, patterns: [] }, pats = [], ignoreSet = new Set(), keepSet = new Set(), on = localStorage.getItem(KEY) !== '0';
+  const missingByLocale = {'zh-TW': new Set(), 'zh-CN': new Set()};
+  const missing = () => missingByLocale[locale];
+  let dict = { keep: [], ignore: [], commands: {}, exact: {}, patterns: [] }, pats = [], ignoreSet = new Set(), keepSet = new Set(), on = locale !== 'en';
 
   const load = d => {
     dict = d || dict;
@@ -26,16 +36,16 @@
     if (z === undefined) for (const [re, r, cg] of pats) {
       if (!re.test(t)) continue;
       z = t.replace(re, (...m) => r.replace(/\$(\d)/g, (_, i) => { const g = m[+i] === undefined ? '' : m[+i]; return +i === cg ? cmdForm(g) : g; }));
-      z = z.replace(/(\d+) days?/g, '$1 天').replace(/(\d+) hours?/g, '$1 小時').replace(/(\d+) minutes?/g, '$1 分鐘').replace(/(\d+) seconds?/g, '$1 秒');
+      z = z.replace(/(\d+) days?/g, '$1 天').replace(/(\d+) hours?/g, locale === 'zh-CN' ? '$1 小时' : '$1 小時').replace(/(\d+) minutes?/g, locale === 'zh-CN' ? '$1 分钟' : '$1 分鐘').replace(/(\d+) seconds?/g, '$1 秒');
       break;
     }
     if (z === undefined) {
-      if (!ignoreSet.has(t) && t.length < 160 && !t.includes('\n') && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !(el && el.closest && el.closest(PROSE))) missing.add(t);
+      if (!ignoreSet.has(t) && t.length < 160 && !t.includes('\n') && /[A-Za-z]{2}/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !(el && el.closest && el.closest(PROSE))) missing()?.add(t);
       return null;
     }
     return s.replace(t, z);
   };
-  const skip = el => el && el.closest && el.closest(SKIP);
+  const skip = el => el && el.closest && el.closest(SKIP + ',[data-message-author-role],.prose');
 
   function applyNode(n) {
     if (n.nodeType === 3) {
@@ -70,7 +80,7 @@
   });
   function observe(root) { mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
 
-  // 浮動按鈕列：[補翻 missing (N)] [中 → EN]（預設右上角標題列左側，可按住拖曳移動、雙擊右鍵重設）
+  // 浮動按鈕列：[補翻 UI (N)] [EN] [繁中] [简中]（預設右上角標題列左側，可按住拖曳移動、雙擊右鍵重設）
   const POS_KEY = 'agy-zh-pos';
   const bar = document.createElement('div');
   bar.setAttribute('data-agy-zh-ui', '');
@@ -82,8 +92,12 @@
   bar.style.cssText = 'position:fixed;z-index:2147483647;display:flex;gap:5px;align-items:center;-webkit-app-region:no-drag;user-select:none';
   try { applyPos(JSON.parse(localStorage.getItem(POS_KEY) || 'null')); } catch { applyPos(null); }
   const mk = () => { const b = document.createElement('button'); b.style.cssText = 'padding:2px 9px;border-radius:12px;border:1px solid #666;background:rgba(31,31,31,.9);color:#fafafa;font:11px system-ui;cursor:pointer;opacity:.8;line-height:1.4'; b.onmouseenter = () => b.style.opacity = 1; b.onmouseleave = () => b.style.opacity = .8; return b; };
-  const btn = mk(), fbtn = mk();
-  bar.append(fbtn, btn);
+  const fbtn = mk();
+  const languageButtons = new Map(LOCALES.map((id,i) => {
+    const b = mk(); b.textContent = ['EN','繁中','简中'][i]; b.dataset.locale = id;
+    b.setAttribute('aria-label', ['English','繁體中文','简体中文'][i]); return [id,b];
+  }));
+  bar.append(fbtn, ...languageButtons.values());
   let dragged = false;
   bar.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
@@ -103,15 +117,22 @@
     addEventListener('mousemove', mv); addEventListener('mouseup', up);
   });
   bar.addEventListener('contextmenu', e => { e.preventDefault(); localStorage.removeItem(POS_KEY); applyPos(null); });
-  const isKnown = t => keepSet.has(t) || ignoreSet.has(t) || dict.exact[t] !== undefined || (dict.commands && dict.commands[t]) || pats.some(([re]) => re.test(t));
   const noise = t => (!/\s/.test(t) && (/[._:\/\\\-+]/.test(t) || /^[a-z]+$/.test(t))) || /^(Ctrl|Alt|Shift|Enter|Cmd)\b/i.test(t) || /^[A-Za-z]:\\/.test(t) || /[\\\/][\w.\-]+\.\w+$/.test(t) || /^[\d\s\/.,:%-]+$/.test(t) || /^\W/.test(t) || /^[0-9a-f\-]{16,}$/i.test(t) || /(--\w|https?:\/\/|^\$|^(ssh|git|node|npm|npx|powershell|python|pip|sudo|chmod|curl|tailscale|docker)\s)/i.test(t);
-  const pendingList = () => [...missing].filter(t => !isKnown(t) && !noise(t));
+  const pendingList = (id = locale) => {
+    if (!missingByLocale[id]) return [];
+    const d = dictionaries[id] || {};
+    const known = new Set([...(d.keep || []), ...(d.ignore || []), ...Object.keys(d.exact || {}), ...Object.keys(d.commands || {})]);
+    const regexes = (d.patterns || []).map(p => new RegExp(p[0]));
+    return [...missingByLocale[id]].filter(t => !known.has(t) && !regexes.some(re => re.test(t)) && !noise(t));
+  };
   let busy = false;
   const flabel = () => {
     if (busy) return;
     const n = pendingList().length;
-    fbtn.textContent = n ? '補翻 UI (' + n + ')' : '字典已同步 ✓';
-    fbtn.title = n ? '發現 ' + n + ' 條新介面字串，點擊寫入 missing.json 並填入「補翻 missing」' : '目前畫面無待補翻的介面字串（可拖曳移動，右鍵重設位置）';
+    const lab = labels[locale];
+    fbtn.hidden = locale === 'en';
+    fbtn.textContent = n ? lab.pending + ' (' + n + ')' : lab.synced;
+    fbtn.title = lab.help + ' · missing.' + locale + '.json';
     fbtn.style.borderColor = n ? '#4c8bf5' : '#555';
     fbtn.style.color = n ? '#fafafa' : '#aaa';
   };
@@ -119,7 +140,7 @@
   function fillInput(text) {
     try { navigator.clipboard && navigator.clipboard.writeText(text); } catch (e) {}
     const el = [...document.querySelectorAll('[contenteditable="true"],textarea')].filter(e => !e.closest('[data-agy-zh-ui]') && e.offsetParent !== null).pop();
-    if (!el) return false;
+    if (!el || (el.value ?? el.textContent ?? '').trim()) return false;
     el.focus();
     if (el.tagName === 'TEXTAREA') { const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); }
     else { document.execCommand('selectAll'); document.execCommand('insertText', false, text); }
@@ -127,26 +148,52 @@
   }
   fbtn.onclick = async () => {
     if (dragged || busy) return; busy = true;
-    const n = pendingList().length; fbtn.textContent = '記錄中…';
+    const requestLocale = locale; if (requestLocale === 'en') {busy = false; return;}
+    fbtn.textContent = labels[requestLocale].recording;
     const Z = window.__AGY_ZH; Z.flushed = 0; Z.flushRequested = true;
     for (let i = 0; i < 30 && !Z.flushed; i++) await new Promise(r => setTimeout(r, 200));
-    const ok = fillInput('補翻 missing');
-    fbtn.textContent = Z.flushed ? (ok ? '已填入，請按送出' : '已記錄，已複製指令') : '載入器未回應';
+    const ok = Z.flushed && fillInput((requestLocale === 'zh-CN' ? '补译' : '補翻') + ' missing ' + requestLocale);
+    const lab = labels[locale];
+    fbtn.textContent = Z.flushed ? (ok ? lab.filled : lab.done) : lab.failed;
     setTimeout(() => { busy = false; flabel(); }, 4000);
   };
-  const label = () => { btn.textContent = on ? '中 → EN' : 'EN → 中'; btn.title = 'Ctrl+Alt+L（可拖曳移動，右鍵重設位置）'; flabel(); };
-  function toggle(v) { on = v === undefined ? !on : v; localStorage.setItem(KEY, on ? '1' : '0'); label(); sweep(document.body); }
-  btn.onclick = () => { if (!dragged) toggle(); };
+  const label = () => {
+    for (const [id,b] of languageButtons) {
+      b.setAttribute('aria-pressed', String(locale === id));
+      b.style.borderColor = locale === id ? '#4c8bf5' : '#666';
+      b.title = labels[locale].help + ' · Ctrl+Alt+L';
+    }
+    flabel();
+  };
+  function setLocale(id, persist = true) {
+    if (!LOCALES.includes(id)) return;
+    // 還原先前翻譯，避免 zh-TW -> zh-CN 時累積翻譯誤差。
+    on = false;
+    if (document.body) sweep(document.body);
+    locale = id; on = locale !== 'en';
+    load(dictionaries[locale] || {keep: [],ignore: [],commands: {},exact: {},patterns: []});
+    if (persist) {
+      localStorage.setItem(KEY, locale);
+      localStorage.setItem(LEGACY_KEY, on ? '1' : '0');
+    }
+    label();
+    if (document.body) sweep(document.body);
+  }
+  function toggle() { setLocale(LOCALES[(LOCALES.indexOf(locale)+1)%LOCALES.length]); }
+  for (const [id,b] of languageButtons) b.onclick = () => { if (!dragged) setLocale(id); };
   addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); toggle(); } }, true);
+  addEventListener('storage', e => { if (e.key === KEY && LOCALES.includes(e.newValue)) setLocale(e.newValue, false); });
 
   function start() {
-    load(window.__AGY_DICT); label();
     if (!bar.isConnected) document.documentElement.appendChild(bar);
-    observe(document.documentElement); sweep(document.body);
+    observe(document.documentElement); setLocale(locale, false);
   }
   window.__AGY_ZH = {
-    reload(d) { load(d); sweep(document.body); }, toggle,
-    missing: () => pendingList(), version: 6, flushRequested: false, flushed: 0,
+    reload(d) { dictionaries = d || dictionaries; setLocale(locale, false); },
+    toggle, setLocale, get locale() {return locale;},
+    missing: () => pendingList(),
+    missingByLocale: () => Object.fromEntries(Object.keys(missingByLocale).map(id => [id,pendingList(id)])),
+    version: 7, flushRequested: false, flushed: 0,
   };
   if (document.body) start(); else addEventListener('DOMContentLoaded', start);
 })();

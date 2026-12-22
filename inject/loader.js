@@ -2,6 +2,7 @@
 // 用法：node loader.js [--port 9333]   ；Antigravity 結束後自動退出
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..');
+const { LOCALES, loadDicts, dictStamp, missingPath } = require('./locales');
 const arg = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : undefined; };
 const PORT = +(arg('port') || 9333);
 const APP = (() => {
@@ -14,7 +15,7 @@ const APP = (() => {
   }
   return '';
 })();
-const F = { dict: path.join(ROOT, 'dictionary', 'desktop.json'), tr: path.join(ROOT, 'inject', 'translator.js'), state: path.join(ROOT, 'state.json'), missing: path.join(ROOT, 'missing.json'), pid: path.join(ROOT, 'loader.pid'), log: path.join(ROOT, 'loader.log') };
+const F = { tr: path.join(ROOT, 'inject', 'translator.js'), state: path.join(ROOT, 'state.json'), pid: path.join(ROOT, 'loader.pid'), log: path.join(ROOT, 'loader.log') };
 const log = (...a) => {
   const line = new Date().toISOString().slice(11, 19) + ' ' + a.join(' ');
   console.log(line);
@@ -33,18 +34,9 @@ process.on('exit', cleanPid); process.on('SIGINT', () => process.exit(0)); proce
 const getJson = p => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: PORT, path: p }, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on('error', rej));
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
-// 合併 dictionary 資料夾內所有 json（custom.json 最後載入，可覆蓋預設翻譯）
-function loadDict() {
-  const dir = path.join(ROOT, 'dictionary'), out = { keep: [], ignore: [], commands: {}, exact: {}, patterns: [] };
-  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json')).sort((a, b) => (a === 'custom.json') - (b === 'custom.json') || a.localeCompare(b))) {
-    const d = readJson(path.join(dir, f), {});
-    out.keep.push(...(d.keep || [])); out.ignore.push(...(d.ignore || [])); Object.assign(out.commands, d.commands); Object.assign(out.exact, d.exact); out.patterns.push(...(d.patterns || []));
-  }
-  return out;
-}
-const dictMtime = () => Math.max(...fs.readdirSync(path.join(ROOT, 'dictionary')).filter(x => x.endsWith('.json')).map(f => fs.statSync(path.join(ROOT, 'dictionary', f)).mtimeMs));
+// 同時提供兩份獨立字典，畫面自行選擇語言。
 function buildSource() {
-  return 'window.__AGY_DICT = ' + JSON.stringify(loadDict()) + ';\n' + fs.readFileSync(F.tr, 'utf8');
+  return 'window.__AGY_DICTS = ' + JSON.stringify(loadDicts(ROOT)) + ';\n' + fs.readFileSync(F.tr, 'utf8');
 }
 function appVersion() {
   if (!APP) return 'unknown';
@@ -67,9 +59,9 @@ function attach(t) {
     try {
       const src = buildSource();
       await call('Page.enable');
-      await call('Page.addScriptToEvaluateOnNewDocument', { source: src });
+      s.initScript = (await call('Page.addScriptToEvaluateOnNewDocument', { source: src })).identifier;
       const r = await call('Runtime.evaluate', { expression: 'window.__AGY_ZH ? window.__AGY_ZH.version : 0', returnByValue: true });
-      if (r.result.value && r.result.value < 6) { log('舊版翻譯器，重新載入頁面'); await call('Page.reload'); return; }
+      if (r.result.value && r.result.value < 7) { log('舊版翻譯器，重新載入頁面'); await call('Page.reload'); return; }
       await call('Runtime.evaluate', { expression: src });
       log('已注入', t.url.slice(0, 60));
     } catch (e) { log('注入失敗', e.message); }
@@ -80,15 +72,22 @@ const isUi = t => t.type === 'page' && /^https?:\/\/127\.0\.0\.1:\d+\/(?:$|c\/|#
 async function evalIn(s, expression) { const r = await s.call('Runtime.evaluate', { expression, returnByValue: true }); return r.result && r.result.value; }
 
 async function collectMissing() {
-  const dict = loadDict();
-  const known = new Set([...(dict.keep || []), ...(dict.ignore || []), ...Object.keys(dict.exact || {}), ...Object.keys(dict.commands || {})]);
-  const all = new Set(readJson(F.missing, []));
+  const dicts = loadDicts(ROOT);
+  const result = Object.fromEntries(LOCALES.map(locale => [locale, new Set(readJson(missingPath(ROOT, locale), []))]));
   for (const s of sessions.values()) {
-    try { const a = await evalIn(s, 'window.__AGY_ZH ? window.__AGY_ZH.missing() : []'); (a || []).forEach(x => !known.has(x) && all.add(x)); } catch {}
+    try {
+      const data = await evalIn(s, 'window.__AGY_ZH ? window.__AGY_ZH.missingByLocale() : {}');
+      for (const locale of LOCALES) (data?.[locale] || []).forEach(x => typeof x === 'string' && result[locale].add(x));
+    } catch {}
   }
-  fs.writeFileSync(F.missing, JSON.stringify([...all].sort(), null, 2));
+  for (const locale of LOCALES) {
+    const d = dicts[locale];
+    const known = new Set([...d.keep, ...d.ignore, ...Object.keys(d.exact), ...Object.keys(d.commands)]);
+    const patterns = d.patterns.map(p => new RegExp(p[0]));
+    const entries = [...result[locale]].filter(x => typeof x === 'string' && !known.has(x) && !patterns.some(re => re.test(x))).sort();
+    fs.writeFileSync(missingPath(ROOT, locale), JSON.stringify(entries, null, 2));
+  }
 }
-
 let lastDictMtime = 0, lastTrMtime = 0, fails = 0, connectedOnce = false;
 async function tick() {
   let list;
@@ -104,20 +103,39 @@ async function tick() {
       if (await evalIn(s, 'window.__AGY_ZH && window.__AGY_ZH.flushRequested')) {
         await collectMissing();
         await evalIn(s, 'window.__AGY_ZH.flushRequested=false;window.__AGY_ZH.flushed=Date.now();1');
-        log('已依要求寫入 missing.json');
+        log('已依要求寫入語言專屬 missing 檔案');
       }
     } catch {}
   }
-  const m = dictMtime(), tm = fs.statSync(F.tr).mtimeMs;
+  const m = dictStamp(ROOT), tm = fs.statSync(F.tr).mtimeMs;
   if (lastTrMtime && tm !== lastTrMtime) {
     log('翻譯器已更新，重新載入頁面');
-    for (const s of sessions.values()) { try { await s.call('Page.reload', { ignoreCache: false }); } catch {} }
-  } else if (lastDictMtime && m !== lastDictMtime) { log('字典已更新，重新套用'); for (const s of sessions.values()) { try { await s.call('Runtime.evaluate', { expression: buildSource() }); } catch {} } }
+    for (const s of sessions.values()) { try {
+      const src = buildSource();
+      if (s.initScript) await s.call('Page.removeScriptToEvaluateOnNewDocument', {identifier:s.initScript});
+      s.initScript = (await s.call('Page.addScriptToEvaluateOnNewDocument', {source:src})).identifier;
+      await s.call('Page.reload', { ignoreCache: false });
+    } catch {} }
+  } else if (lastDictMtime && m !== lastDictMtime) { log('字典已更新，重新套用'); for (const s of sessions.values()) { try {
+    const src = buildSource();
+    if (s.initScript) await s.call('Page.removeScriptToEvaluateOnNewDocument', {identifier:s.initScript});
+    s.initScript = (await s.call('Page.addScriptToEvaluateOnNewDocument', {source:src})).identifier;
+    await s.call('Runtime.evaluate', { expression: src });
+  } catch {} } }
   lastDictMtime = m; lastTrMtime = tm;
 }
 
 const v = appVersion(), st = readJson(F.state, {});
-if (st.appVersion && st.appVersion !== v) log(`偵測到 Antigravity 版本變更 ${st.appVersion} → ${v}，字典為字串比對，將自動套用；未命中字串記錄於 missing.json`);
+if (st.appVersion && st.appVersion !== v) log(`偵測到 Antigravity 版本變更 ${st.appVersion} → ${v}，字典為字串比對，將自動套用；未命中字串依語言記錄`);
 fs.writeFileSync(F.state, JSON.stringify({ ...st, appVersion: v, lastRun: new Date().toISOString() }, null, 2));
 log('載入器啟動，埠', PORT, '版本', v);
-tick(); setInterval(tick, 2000); setInterval(collectMissing, 10000);
+let ticking = false, collecting = false;
+async function scheduledTick() {
+  if (ticking) return;
+  ticking = true; try { await tick(); } catch (e) { log('巡查失敗', e.message); } finally { ticking = false; }
+}
+async function scheduledCollect() {
+  if (collecting) return;
+  collecting = true; try { await collectMissing(); } catch (e) { log('補翻收集失敗', e.message); } finally { collecting = false; }
+}
+scheduledTick(); setInterval(scheduledTick, 2000); setInterval(scheduledCollect, 10000);

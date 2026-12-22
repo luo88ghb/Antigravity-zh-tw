@@ -13,9 +13,12 @@ if (-not (Test-Path -LiteralPath $appExe)) {
 
 # 檢查 Node.js
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Write-Warning '找不到 Node.js，請先安裝 Node.js (v18 以上) 後再執行。'
+  Write-Warning '找不到 Node.js，請先安裝 Node.js (v22 以上) 後再執行。'
   exit 1
 }
+
+$nodeMajor = [int](node -p "process.versions.node.split('.')[0]")
+if ($nodeMajor -lt 22) { throw 'Node.js 22+ required for built-in WebSocket.' }
 
 # 1. 從本機官方程式無損抽出多尺寸圖示
 $icoPath = Join-Path $root 'antigravity.ico'

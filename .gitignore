@@ -13,3 +13,8 @@ start-antigravity-zh.sh
 
 # 個人補翻字典（避免日後 git pull 與官方字典衝突）
 dictionary/custom.json
+
+# 多語個人字典與待補翻檔案（保留本機，不上傳）
+dictionary/*/custom.json
+missing.zh-TW.json
+missing.zh-CN.json
